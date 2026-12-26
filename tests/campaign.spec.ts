@@ -2,61 +2,80 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function begin(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Начать обучение" }).click();
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();
   return (await canvas.boundingBox())!;
 }
 const route = [
-  [94, 322],
-  [94, 94],
-  [285, 94],
-  [285, 305],
-  [435, 305],
-  [435, 94],
-  [626, 94],
-  [626, 322],
+  [80, 294],
+  [80, 126],
+  [584, 126],
+  [584, 294],
 ];
 async function follow(
   page: Page,
-  one: number,
-  two: number,
+  startX: number,
+  startY: number,
   width: number,
-  sign: number,
+  reverseX: boolean,
 ) {
-  await page.mouse.move(one, two);
+  await page.mouse.move(startX, startY);
   await page.mouse.down();
   await expect
     .poll(() => page.evaluate(() => !!document.pointerLockElement))
     .toBe(true);
-  for (let i = 1; i < route.length; i++) {
-    one += Math.round((((route[i][0] - route[i - 1][0]) * width) / 720) * sign);
-    two += Math.round((((route[i][1] - route[i - 1][1]) * width) / 720) * sign);
-    await page.mouse.move(one, two, { steps: 10 });
+  for (const [x, y] of route.slice(1)) {
+    await page.mouse.move(
+      Math.round(
+        startX + (((x - route[0][0]) * width) / 720) * (reverseX ? -1 : 1),
+      ),
+      Math.round(startY + ((y - route[0][1]) * width) / 720),
+      { steps: 10 },
+    );
   }
   await page.mouse.up();
 }
 
-test("complete tutorial twice and save campaign access", async ({ page }) => {
+test("first visit starts level one, then opens level two and saves progress", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const rect = await begin(page);
-  await follow(page, rect.x + 95, rect.y + rect.height - 80, rect.width, 1);
+  await expect(page.getByRole("heading", { name: "Уровень 01" })).toBeVisible();
+  await expect(page.getByText("Обучение", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Карта уровней/ })).toHaveCount(
+    0,
+  );
+  await follow(page, rect.x + 95, rect.y + rect.height - 95, rect.width, false);
   await expect(page.getByText("Слишком просто, правда?")).toBeVisible();
   await expect(page.getByText("Инверсия", { exact: false })).toHaveCount(0);
   await page.getByRole("button", { name: "Попробовать ещё раз" }).click();
-  await follow(page, rect.x + rect.width - 95, rect.y + 80, rect.width, -1);
-  await page.getByRole("button", { name: "К кампании" }).click();
+  await follow(
+    page,
+    rect.x + rect.width - 95,
+    rect.y + rect.height - 95,
+    rect.width,
+    true,
+  );
+  await expect(page.getByRole("img", { name: "Звёзды 3/3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "К кампании" })).toBeVisible();
+  await page.getByRole("button", { name: "Следующий уровень" }).click();
+  await expect(page.getByRole("heading", { name: "Уровень 02" })).toBeVisible();
+  await page.getByRole("button", { name: /Карта уровней/ }).click();
   await expect(
     page.getByRole("button", { name: "Уровень 1", exact: true }),
+  ).toHaveAccessibleDescription("Звёзды 3/3");
+  await expect(
+    page.getByRole("button", { name: "Уровень 2", exact: true }),
   ).toBeEnabled();
   await expect(
-    page.getByRole("button", { name: "Уровень 2 · Закрыт", exact: true }),
+    page.getByRole("button", { name: "Уровень 3 · Закрыт", exact: true }),
   ).toBeDisabled();
   await page.reload();
   await page.getByRole("button", { name: "EN", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Level 1", exact: true }),
+    page.getByRole("button", { name: "Level 2", exact: true }),
   ).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Campaign" })).toBeVisible();
   expect(errors).toEqual([]);
@@ -287,4 +306,35 @@ test("the mine-side coin is optional for finishing and earns the third star", as
     .getByRole("button", { name: "← Карта уровней", exact: true })
     .click();
   await expect(level).toHaveAccessibleDescription("Звёзды 3/3");
+});
+
+test("the trace shows the path and clears on a new attempt", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, "requestPointerLock", {
+      value: undefined,
+    });
+  });
+  const rect = await begin(page);
+  const marker = page.locator("canvas");
+  const pixelOnPath = () =>
+    marker.evaluate((canvas: HTMLCanvasElement) =>
+      Array.from(canvas.getContext("2d")!.getImageData(80, 252, 1, 1).data),
+    );
+  const before = await pixelOnPath();
+  const trail = page.getByRole("button", { name: "След", exact: true });
+  await expect(trail).toHaveAttribute("aria-pressed", "true");
+  const x = rect.x + rect.width * 0.4;
+  const y = rect.y + rect.height * 0.5;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - (84 * rect.width) / 720, { steps: 10 });
+  await expect.poll(pixelOnPath).not.toEqual(before);
+  await page.mouse.up();
+  await expect.poll(pixelOnPath).toEqual(before);
+  await trail.click();
+  await expect(trail).toHaveAttribute("aria-pressed", "false");
+  await page.reload();
+  await expect(trail).toHaveAttribute("aria-pressed", "false");
 });

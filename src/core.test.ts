@@ -22,7 +22,7 @@ describe("input and attempts", () => {
   });
   it("resets items, movement, and time after a single paid mistake", () => {
     const game = new Run(tutorial, "revealed");
-    game.move(0, -228);
+    game.move(0, -168);
     expect(game.score).toBe(10);
     game.tick(1);
     game.fail("release");

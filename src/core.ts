@@ -57,6 +57,8 @@ export class Run {
   onChange = () => {};
   onSound: (event: "coin" | "win" | "hit" | "ready") => void = () => {};
   onStop = () => {};
+  onReset = () => {};
+  onTravel: (x0: number, y0: number, x1: number, y1: number) => void = () => {};
 
   constructor(
     public level: Level,
@@ -80,6 +82,7 @@ export class Run {
     this.raw = this.vector = [0, 0];
     this.delay = count;
     this.state = count > 0 ? "count" : "ready";
+    this.onReset();
     this.onChange();
   }
   restart() {
@@ -138,16 +141,17 @@ export class Run {
     this.state = "playing";
     this.raw = [x, y];
     const [dx, dy] = (this.vector = invert(x, y, this.level.mode));
+    const startX = this.x;
+    const startY = this.y;
     const steps = Math.ceil(Math.hypot(dx, dy));
+    let collision: Failure | undefined;
+    let finished = false;
     const [fx, fy] = this.level.path.at(-1)!;
     for (let i = 0; i < steps; i++) {
       const a = this.x + dx / steps,
         b = this.y + dy / steps;
-      const hazard = this.hazard(a, b);
-      if (hazard) {
-        this.fail(hazard);
-        return;
-      }
+      collision = this.hazard(a, b);
+      if (collision) break;
       this.x = a;
       this.y = b;
       this.level.coins.forEach(([cx, cy], j) => {
@@ -155,10 +159,14 @@ export class Run {
           this.collect(j);
       });
       if (Math.hypot(this.x - fx, this.y - fy) <= FINISH_RADIUS) {
-        this.win();
-        return;
+        finished = true;
+        break;
       }
     }
+    if (startX !== this.x || startY !== this.y)
+      this.onTravel(startX, startY, this.x, this.y);
+    if (collision) this.fail(collision);
+    else if (finished) this.win();
   }
   tick(dt: number) {
     if (this.state === "playing") {

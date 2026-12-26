@@ -18,39 +18,6 @@ export type Level = {
   coins: Point[];
   traps: Trap[];
 };
-export const tutorial: Level = {
-  id: 0,
-  mode: 0,
-  time: 30,
-  lives: 3,
-  r: 14,
-  path: [
-    [94, 322],
-    [94, 94],
-    [285, 94],
-    [285, 305],
-    [435, 305],
-    [435, 94],
-    [626, 94],
-    [626, 322],
-  ],
-  walls: [
-    [160, 160, 100, 232],
-    [310, 28, 100, 232],
-    [460, 160, 100, 232],
-  ],
-  coins: [
-    [94, 94],
-    [284, 350],
-    [440, 70],
-    [626, 180],
-  ],
-  traps: [
-    [130, 198],
-    [360, 361],
-    [584, 249],
-  ].map(([x, y]) => ({ at: [x, y], r: 18, delta: [0, 0] })),
-};
 const int = z.number().int();
 export const schema = z.tuple([
   int.positive(),
@@ -138,3 +105,5 @@ function make(data: z.input<typeof schema>): Level {
 export const levels = layouts.map(make);
 if (new Set(levels.map((l) => l.id)).size !== levels.length)
   throw Error("Duplicate level");
+
+export const tutorial: Level = { ...levels[0], id: 0 };

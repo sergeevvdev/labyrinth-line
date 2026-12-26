@@ -21,9 +21,8 @@ export const ru = {
   lost: "Попытки закончились",
   again: "Попробовать ещё раз",
   surprise: "Слишком просто, правда?",
-  reveal: "Обе оси инвертированы",
   revealedHint:
-    "Мышь или джойстик движутся в одну сторону, персонаж — в противоположную.",
+    "Влево и вправо поменялись местами. Вверх и вниз работают как раньше.",
   goMap: "К кампании",
   mouse: "Удерживай левую кнопку до флажка. Отпустишь — попытка закончится.",
   touch: "Удерживай джойстик и веди персонажа к флажку.",
@@ -51,6 +50,7 @@ export const ru = {
   pad: "Джойстик",
   noMode: "Обычное управление",
   canvas: "Лабиринт",
+  trail: "След",
 };
 export const en: Record<keyof typeof ru, string> = {
   title: "Loop",
@@ -75,9 +75,7 @@ export const en: Record<keyof typeof ru, string> = {
   lost: "No attempts left",
   again: "Try it again",
   surprise: "Too easy, right?",
-  reveal: "Both axes are reversed",
-  revealedHint:
-    "Move your mouse or joystick one way and the character goes the other.",
+  revealedHint: "Left and right are swapped. Up and down work as before.",
   goMap: "To the campaign",
   mouse:
     "Hold the left mouse button until the flag. Releasing ends the attempt.",
@@ -107,5 +105,6 @@ export const en: Record<keyof typeof ru, string> = {
   pad: "Joystick",
   noMode: "Normal controls",
   canvas: "Maze",
+  trail: "Trail",
 };
 export type Copy = typeof ru;

@@ -4,7 +4,7 @@ import { tutorial, levels, type Point } from "./levels";
 import { mountScene } from "./scene";
 import { connectInput, defaultInput } from "./input";
 import { playSound } from "./audio";
-import { recordWin, useSave } from "./storage";
+import { recordWin, setSettings, useSave } from "./storage";
 import type { Copy } from "./i18n";
 import { awardedStars, POINTS_PER_OBJECT } from "./rating";
 import { Stars } from "./Stars";
@@ -20,9 +20,13 @@ type Props = {
   selection: Selection;
   play: (next: Selection) => void;
   close: () => void;
+  openSettings: () => void;
 };
-export function Game({ t, selection, play, close }: Props) {
+export function Game({ t, selection, play, close, openSettings }: Props) {
   const { id, phase, test } = selection;
+  const levelNumber = id || levels[0].id;
+  const learned = useSave((s) => s.learned);
+  const trail = useSave((s) => s.settings.trail);
   const board = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const stick = useRef<HTMLDivElement>(null);
@@ -39,7 +43,7 @@ export function Game({ t, selection, play, close }: Props) {
     () =>
       new Run(
         id === 0
-          ? { ...tutorial, mode: phase === "practice" ? 0 : 3 }
+          ? { ...tutorial, mode: phase === "practice" ? 0 : tutorial.mode }
           : { ...levels[id - 1] },
         phase,
       ),
@@ -74,13 +78,13 @@ export function Game({ t, selection, play, close }: Props) {
     );
     run.onChange = () => {
       if (!test && run.state === "won" && run.phase !== "practice")
-        recordWin(id, run.score, run.elapsed);
+        recordWin(levelNumber, run.score, run.elapsed, id === 0);
       refresh();
     };
     run.onSound = playSound;
     let last = 0;
     let hud = "";
-    const destroy = mountScene(
+    const scene = mountScene(
       canvas.current!,
       run,
       (dt) => {
@@ -101,13 +105,14 @@ export function Game({ t, selection, play, close }: Props) {
         }
       },
       () => !!test && boxes.current,
+      () => useSave.getState().settings.trail,
     );
     return () => {
-      destroy();
+      scene.destroy();
       controller.destroy();
       run.onChange = () => {};
     };
-  }, [run, id, test, usingStick]);
+  }, [run, id, levelNumber, test, usingStick]);
   const start = (nextId: number, nextPhase: Phase) =>
     play({ id: nextId, phase: nextPhase, test });
   const setPoint = ([x, y]: Point) => {
@@ -120,11 +125,10 @@ export function Game({ t, selection, play, close }: Props) {
   const practice = run.phase === "practice";
   const displayMode = id > 0 || run.phase === "revealed";
   const mode = t[(["noMode", "x", "y", "both"] as const)[run.level.mode]];
-  const gameTitle =
-    id === 0 ? t.practice : `${t.level} ${String(id).padStart(2, "0")}`;
+  const gameTitle = `${t.level} ${String(levelNumber).padStart(2, "0")}`;
   const restart = () => run.restart();
   const maxScore = run.level.coins.length * POINTS_PER_OBJECT;
-  const showRating = id > 0 && run.state === "won";
+  const showRating = !practice && run.state === "won";
   let overlay:
     | { title: string; body?: string; action?: () => void; button?: string }
     | undefined;
@@ -149,7 +153,7 @@ export function Game({ t, selection, play, close }: Props) {
       break;
     case "reveal":
       overlay = {
-        title: t.reveal,
+        title: mode,
         body: t.revealedHint,
         button: t.continue,
         action: () => run.reveal(),
@@ -166,8 +170,8 @@ export function Game({ t, selection, play, close }: Props) {
         overlay = {
           title: t.finish,
           body: run.phase === "surprise" ? t.revealedHint : undefined,
-          button: t.goMap,
-          action: close,
+          button: t.next,
+          action: () => start(levelNumber + 1, "campaign"),
         };
       else if (id < levels.length)
         overlay = {
@@ -186,12 +190,13 @@ export function Game({ t, selection, play, close }: Props) {
   return (
     <section className={usingStick ? css.touchGame : undefined}>
       <header className={css.gameHeader}>
-        <button onClick={close}>← {t.map}</button>
-        <div>
+        {(learned || test) && <button onClick={close}>← {t.map}</button>}
+        <div className={css.levelTitle}>
           <h1>
             {gameTitle}
             {test && <small> DEV</small>}
           </h1>
+          {id === 0 && <span>{t.practice}</span>}
           {displayMode && <span>{mode}</span>}
         </div>
         <div className={css.hud} aria-label={t.level}>
@@ -209,7 +214,7 @@ export function Game({ t, selection, play, close }: Props) {
               </span>
               <span title={t.points}>
                 ✦ {run.score}
-                {id > 0 && `/${maxScore}`}
+                {`/${maxScore}`}
               </span>
             </>
           )}
@@ -220,6 +225,21 @@ export function Game({ t, selection, play, close }: Props) {
             }
           >
             <span className={css.pauseIcon} aria-hidden="true" />
+          </button>
+          <button
+            aria-pressed={trail}
+            onClick={() => setSettings({ trail: !trail })}
+          >
+            {t.trail}
+          </button>
+          <button
+            aria-label={t.settings}
+            onClick={() => {
+              run.pause();
+              openSettings();
+            }}
+          >
+            ⚙
           </button>
           <button aria-label={t.restart} onClick={restart}>
             ↻
@@ -249,7 +269,12 @@ export function Game({ t, selection, play, close }: Props) {
                   <button className={css.primary} onClick={overlay.action}>
                     {overlay.button}
                   </button>
-                  {showRating && <button onClick={restart}>{t.retry}</button>}
+                  {showRating &&
+                    (id === 0 ? (
+                      <button onClick={close}>{t.goMap}</button>
+                    ) : (
+                      <button onClick={restart}>{t.retry}</button>
+                    ))}
                 </div>
               )}
             </div>

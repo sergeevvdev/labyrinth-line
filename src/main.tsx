@@ -23,7 +23,9 @@ function App() {
   const data = useSave();
   const { learned, settings, best } = data;
   const t = settings.lang === "ru" ? ru : en;
-  const [session, setSession] = useState<Selection & { key: number }>();
+  const [session, setSession] = useState<
+    (Selection & { key: number }) | undefined
+  >(() => (learned ? undefined : { id: 0, phase: "practice", key: 1 }));
   const [settingsOpen, showSettings] = useState(false);
   const [dev, setDev] = useState(false);
   const [mockLearned, setMockLearned] = useState(false);
@@ -39,10 +41,10 @@ function App() {
   }, [settings.lang, t.title]);
   useEffect(() => {
     const unlock = () => enableAudio();
-    window.addEventListener("click", unlock, { once: true });
+    window.addEventListener("pointerdown", unlock, { once: true });
     window.addEventListener("keydown", unlock, { once: true });
     return () => {
-      window.removeEventListener("click", unlock);
+      window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
     };
   }, []);
@@ -55,6 +57,7 @@ function App() {
           selection={session}
           play={play}
           close={() => setSession(undefined)}
+          openSettings={() => showSettings(true)}
         />
       ) : (
         <>

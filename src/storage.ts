@@ -15,6 +15,7 @@ const schema = z.object({
     sensitivity: z.number().min(0.25).max(3),
     effects: z.number().min(0).max(1),
     music: z.number().min(0).max(1),
+    trail: z.boolean().default(true),
   }),
 });
 type Save = z.infer<typeof schema>;
@@ -28,6 +29,7 @@ export const defaultSettings: Settings = {
   sensitivity: 1,
   effects: 0.5,
   music: 0.2,
+  trail: true,
 };
 const defaults: Save = {
   version: 1,
@@ -69,19 +71,21 @@ export const setSettings = (settings: Partial<Settings>) =>
   useSave.setState((s) => ({ settings: { ...s.settings, ...settings } }));
 export const resetSettings = () =>
   useSave.setState({ settings: { ...defaultSettings } });
-export function recordWin(id: number, score: number, seconds: number) {
-  if (!id) {
-    useSave.setState({ learned: true });
-    return;
-  }
+export function recordWin(
+  id: number,
+  score: number,
+  seconds: number,
+  completesTutorial = false,
+) {
   useSave.setState((s) => {
     if (id > unlocked(s)) return s;
+    const learned = s.learned || completesTutorial;
     const best = s.best[id];
     if (
       best &&
       (best.score > score || (best.score === score && best.seconds <= seconds))
     )
-      return s;
-    return { best: { ...s.best, [id]: { score, seconds } } };
+      return learned === s.learned ? s : { learned };
+    return { learned, best: { ...s.best, [id]: { score, seconds } } };
   });
 }
