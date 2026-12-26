@@ -1,0 +1,172 @@
+import { test, expect, type Page } from "@playwright/test";
+
+async function begin(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Начать обучение" }).click();
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  return (await canvas.boundingBox())!;
+}
+const route = [
+  [94, 322],
+  [94, 94],
+  [285, 94],
+  [285, 305],
+  [435, 305],
+  [435, 94],
+  [626, 94],
+  [626, 322],
+];
+async function follow(
+  page: Page,
+  one: number,
+  two: number,
+  width: number,
+  sign: number,
+) {
+  await page.mouse.move(one, two);
+  await page.mouse.down();
+  await expect
+    .poll(() => page.evaluate(() => !!document.pointerLockElement))
+    .toBe(true);
+  for (let i = 1; i < route.length; i++) {
+    one += Math.round((((route[i][0] - route[i - 1][0]) * width) / 720) * sign);
+    two += Math.round((((route[i][1] - route[i - 1][1]) * width) / 720) * sign);
+    await page.mouse.move(one, two, { steps: 10 });
+  }
+  await page.mouse.up();
+}
+
+test("complete tutorial twice and save campaign access", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const rect = await begin(page);
+  await follow(page, rect.x + 95, rect.y + rect.height - 80, rect.width, 1);
+  await expect(page.getByText("Слишком просто, правда?")).toBeVisible();
+  await expect(page.getByText("Инверсия", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: "Попробовать ещё раз" }).click();
+  await follow(page, rect.x + rect.width - 95, rect.y + 80, rect.width, -1);
+  await page.getByRole("button", { name: "К кампании" }).click();
+  await expect(
+    page.getByRole("button", { name: "Уровень 1", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Уровень 2 · Закрыт", exact: true }),
+  ).toBeDisabled();
+  await page.reload();
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Level 1", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Campaign" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("drag outside without pointer lock and release exactly one attempt", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, "requestPointerLock", {
+      value: undefined,
+    });
+    localStorage.setItem("loop.complete", "1");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Уровень 1", exact: true }).click();
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const rect = (await canvas.boundingBox())!;
+  await page.mouse.move(rect.x + 70, rect.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 70, rect.y - 20);
+  await expect(
+    page.getByText("Курсор без блокировки", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toBeHidden();
+  await page.mouse.up();
+  await expect(page.getByRole("status")).toHaveText("Кнопка отпущена");
+  await expect(page.getByTestId("lives")).toHaveText("2");
+  await expect(page.getByRole("status")).toBeHidden();
+  await expect(page.getByTestId("time")).toHaveText("32");
+});
+
+test("first campaign win unlocks level two and saves a record", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("loop.complete", "1"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Уровень 1", exact: true }).click();
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const rect = (await canvas.boundingBox())!;
+  let x = rect.x + rect.width - 60,
+    y = rect.y + rect.height * 0.5;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect
+    .poll(() => page.evaluate(() => !!document.pointerLockElement))
+    .toBe(true);
+  for (const [dx, dy] of [
+    [0, -168],
+    [-504, 0],
+    [0, 168],
+  ]) {
+    x += (dx * rect.width) / 720;
+    y += (dy * rect.width) / 720;
+    await page.mouse.move(x, y, { steps: 12 });
+  }
+  await page.mouse.up();
+  await expect(page.getByText("Финиш!")).toBeVisible();
+  await page.getByRole("button", { name: "Следующий уровень" }).click();
+  await expect(page.getByRole("heading", { name: "Уровень 02" })).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Уровень 2", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Уровень 1", exact: true }),
+  ).toContainText("✦ 20");
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [844, 390],
+]) {
+  test(`touch joystick in ${width}×${height}`, async ({ browser }) => {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4175",
+    });
+    const canvas = await begin(page);
+    const stick = page.getByLabel("Джойстик");
+    await expect(stick).toBeInViewport();
+    const rect = (await stick.boundingBox())!;
+    expect(
+      rect.y >= canvas.y + canvas.height || rect.x >= canvas.x + canvas.width,
+    ).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    const snapshot = () =>
+      page
+        .locator("canvas")
+        .evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const start = await snapshot();
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.18 },
+      ],
+    });
+    await expect.poll(snapshot).not.toBe(start);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchCancel",
+      touchPoints: [],
+    });
+    const stopped = await snapshot();
+    await page.waitForTimeout(120);
+    expect(await snapshot()).toBe(stopped);
+    await expect(page.getByRole("status")).toBeHidden();
+    await page.close();
+  });
+}
