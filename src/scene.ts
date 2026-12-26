@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { FINISH_RADIUS, trapPosition, type Run } from "./core";
+import { FINISH_RADIUS, trapPosition, wallAt, type Run } from "./core";
 
 export function mountScene(
   parent: HTMLElement,
@@ -12,20 +12,23 @@ export function mountScene(
       const scene = this as Phaser.Scene;
       const background = scene.add.graphics();
       background.fillStyle(0xc5e7db).fillRect(0, 0, 720, 420);
-      background.fillStyle(0xfffcf1).fillRoundedRect(28, 28, 664, 364, 4);
-      for (const [x, y, w, h] of run.level.walls)
-        background.fillStyle(0xc5e7db).fillRect(x, y, w, h);
-      const walls = (x: number, y: number) =>
-        x < 28 ||
-        x > 692 ||
-        y < 28 ||
-        y > 392 ||
-        run.level.walls.some(
-          ([a, b, w, h]) => x >= a && x <= a + w && y >= b && y <= b + h,
-        );
+      if (run.level.floor) {
+        for (const polygon of run.level.floor) {
+          polygon.forEach((ring, i) => {
+            background.fillStyle(i === 0 ? 0xfffcf1 : 0xc5e7db).fillPoints(
+              ring.map(([x, y]) => ({ x, y })),
+              true,
+            );
+          });
+        }
+      } else {
+        background.fillStyle(0xfffcf1).fillRoundedRect(28, 28, 664, 364, 4);
+        for (const [x, y, w, h] of run.level.walls)
+          background.fillStyle(0xc5e7db).fillRect(x, y, w, h);
+      }
       for (let x = 10; x < 720; x += 16)
         for (let y = 10; y < 420; y += 16) {
-          if (walls(x, y))
+          if (wallAt(run.level, x, y, 0))
             background.fillStyle(0x9bcdbd, 0.66).fillCircle(x, y, 1.4);
         }
       const [sx, sy] = run.level.path[0];
@@ -87,6 +90,10 @@ export function mountScene(
             .lineStyle(1, 0x4131af)
             .strokeCircle(x, y, radius)
             .strokeCircle(fx, fy, FINISH_RADIUS);
+          for (const polygon of run.level.floor ?? []) {
+            for (const ring of polygon)
+              objects.strokePoints(ring.map(([x, y]) => ({ x, y })));
+          }
           for (const wall of run.level.walls) objects.strokeRect(...wall);
           for (const trap of run.level.traps) {
             const [a, b] = trapPosition(trap, run.elapsed, run.trapSpeed);

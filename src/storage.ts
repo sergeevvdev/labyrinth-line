@@ -23,11 +23,17 @@ export interface SaveRepository {
   load(): Save;
   save(data: Save): void;
 }
+export const defaultSettings: Settings = {
+  lang: "ru",
+  sensitivity: 1,
+  effects: 0.5,
+  music: 0.2,
+};
 const defaults: Save = {
   version: 1,
   learned: false,
   best: {},
-  settings: { lang: "ru", sensitivity: 1, effects: 0.5, music: 0.2 },
+  settings: defaultSettings,
 };
 export const localRepository: SaveRepository = {
   load() {
@@ -61,6 +67,8 @@ export const useSave = create<Save>(() => localRepository.load());
 useSave.subscribe((data) => localRepository.save(data));
 export const setSettings = (settings: Partial<Settings>) =>
   useSave.setState((s) => ({ settings: { ...s.settings, ...settings } }));
+export const resetSettings = () =>
+  useSave.setState({ settings: { ...defaultSettings } });
 export function recordWin(id: number, score: number, seconds: number) {
   if (!id) {
     useSave.setState({ learned: true });

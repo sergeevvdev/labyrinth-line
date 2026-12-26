@@ -6,6 +6,8 @@ import { connectInput, defaultInput } from "./input";
 import { playSound } from "./audio";
 import { recordWin, useSave } from "./storage";
 import type { Copy } from "./i18n";
+import { awardedStars, POINTS_PER_OBJECT } from "./rating";
+import { Stars } from "./Stars";
 import css from "./ui.module.scss";
 
 const DebugPanel =
@@ -121,6 +123,8 @@ export function Game({ t, selection, play, close }: Props) {
   const gameTitle =
     id === 0 ? t.practice : `${t.level} ${String(id).padStart(2, "0")}`;
   const restart = () => run.restart();
+  const maxScore = run.level.coins.length * POINTS_PER_OBJECT;
+  const showRating = id > 0 && run.state === "won";
   let overlay:
     | { title: string; body?: string; action?: () => void; button?: string }
     | undefined;
@@ -168,14 +172,12 @@ export function Game({ t, selection, play, close }: Props) {
       else if (id < levels.length)
         overlay = {
           title: t.finish,
-          body: `✦ ${run.score}  ·  ${run.elapsed.toFixed(1)} s`,
           button: t.next,
           action: () => start(id + 1, "campaign"),
         };
       else
         overlay = {
           title: t.complete,
-          body: `✦ ${run.score}`,
           button: t.map,
           action: close,
         };
@@ -205,7 +207,10 @@ export function Game({ t, selection, play, close }: Props) {
                 ♥{" "}
                 <span data-testid="lives">{run.infinite ? "∞" : run.left}</span>
               </span>
-              <span title={t.stars}>✦ {run.score}</span>
+              <span title={t.points}>
+                ✦ {run.score}
+                {id > 0 && `/${maxScore}`}
+              </span>
             </>
           )}
           <button
@@ -214,7 +219,7 @@ export function Game({ t, selection, play, close }: Props) {
               run.state === "paused" ? run.resume() : run.pause()
             }
           >
-            Ⅱ
+            <span className={css.pauseIcon} aria-hidden="true" />
           </button>
           <button aria-label={t.restart} onClick={restart}>
             ↻
@@ -228,13 +233,24 @@ export function Game({ t, selection, play, close }: Props) {
             <div className={css.overlay} role="status" aria-label="Game state">
               <h2>{overlay.title}</h2>
               {overlay.body && <p>{overlay.body}</p>}
-              {overlay.action && (
-                <button className={css.primary} onClick={overlay.action}>
-                  {overlay.button}
-                </button>
+              {showRating && (
+                <div className={css.result}>
+                  <Stars
+                    label={t.stars}
+                    count={awardedStars(run.score, run.level.coins.length)}
+                  />
+                  <p>
+                    {t.points} {run.score}/{maxScore}
+                  </p>
+                </div>
               )}
-              {run.state === "won" && id > 0 && (
-                <button onClick={restart}>{t.retry}</button>
+              {overlay.action && (
+                <div className={css.actions}>
+                  <button className={css.primary} onClick={overlay.action}>
+                    {overlay.button}
+                  </button>
+                  {showRating && <button onClick={restart}>{t.retry}</button>}
+                </div>
               )}
             </div>
           )}

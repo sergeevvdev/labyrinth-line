@@ -117,6 +117,8 @@ test("first campaign win unlocks level two and saves a record", async ({
   }
   await page.mouse.up();
   await expect(page.getByText("Финиш!")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Звёзды 3/3" })).toBeVisible();
+  await expect(page.getByText("Очки 20/20")).toBeVisible();
   await page.getByRole("button", { name: "Следующий уровень" }).click();
   await expect(page.getByRole("heading", { name: "Уровень 02" })).toBeVisible();
   await page.reload();
@@ -125,7 +127,50 @@ test("first campaign win unlocks level two and saves a record", async ({
   ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Уровень 1", exact: true }),
-  ).toContainText("✦ 20");
+  ).toHaveAccessibleDescription("Звёзды 3/3");
+});
+
+test("resets sensitivity on its own and preserves campaign records when resetting all settings", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("labyrinth-line.v1")) return;
+    localStorage.setItem(
+      "labyrinth-line.v1",
+      JSON.stringify({
+        version: 1,
+        learned: true,
+        best: { 1: { score: 0, seconds: 5 }, 2: { score: 20, seconds: 6 } },
+        settings: { lang: "ru", sensitivity: 2.5, effects: 0.9, music: 0.8 },
+      }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Настройки", exact: true }).click();
+  const sensitivity = page.getByRole("slider", {
+    name: "Чувствительность мыши",
+  });
+  await expect(sensitivity).toHaveValue("2.5");
+  await page.getByRole("button", { name: "Вернуть 1×" }).click();
+  await expect(sensitivity).toHaveValue("1");
+  await expect(page.getByRole("slider", { name: "Музыка" })).toHaveValue("0.8");
+  await page.getByRole("button", { name: "Сбросить настройки" }).click();
+  await expect(page.getByRole("slider", { name: "Музыка" })).toHaveValue("0.2");
+  await expect(
+    page.getByRole("slider", { name: "Звуковые эффекты" }),
+  ).toHaveValue("0.5");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Уровень 1", exact: true }),
+  ).toHaveAccessibleDescription("Звёзды 1/3");
+  await expect(
+    page.getByRole("button", { name: "Уровень 2", exact: true }),
+  ).toHaveAccessibleDescription("Звёзды 2/3");
+  await expect(
+    page.getByRole("button", { name: "Уровень 3", exact: true }),
+  ).toHaveAccessibleDescription("Звёзды 0/3");
+  await page.getByRole("button", { name: "Настройки", exact: true }).click();
+  await expect(sensitivity).toHaveValue("1");
 });
 
 for (const [width, height] of [

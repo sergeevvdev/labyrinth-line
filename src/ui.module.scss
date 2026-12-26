@@ -316,3 +316,41 @@
     animation: none;
   }
 }
+
+.stars {
+  display: inline-flex;
+  color: #825709;
+  white-space: nowrap;
+  span {
+    font-size: inherit;
+  }
+}
+.emptyStars {
+  color: #6b6177;
+}
+.card:disabled .stars {
+  color: #6b756e;
+}
+.starRules {
+  color: #485d59;
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+}
+.result {
+  .stars {
+    font-size: clamp(24px, 6vw, 42px);
+    line-height: 1;
+  }
+  p {
+    margin-top: 4px;
+  }
+}
+
+.pauseIcon {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 12px;
+  border-inline: 3px solid currentColor;
+  vertical-align: -1px;
+}

@@ -1,5 +1,8 @@
 import type { Level, Point, Trap } from "./levels";
 
+import { outsideFloor } from "./corridors";
+import { POINTS_PER_OBJECT } from "./rating";
+
 export const SPEED = 210;
 export const FINISH_RADIUS = 24;
 export type Phase = "practice" | "surprise" | "revealed" | "campaign";
@@ -19,16 +22,18 @@ export function trapPosition(trap: Trap, elapsed: number, speed = 1): Point {
   ];
 }
 
-export function wallAt(level: Level, x: number, y: number) {
+export function wallAt(level: Level, x: number, y: number, radius = level.r) {
   return (
-    Math.min(x - 28, y - 28, 692 - x, 392 - y) <= level.r ||
-    level.walls.some(
-      ([a, b, w, h]) =>
-        Math.hypot(
-          Math.max(a - x, 0, x - a - w),
-          Math.max(b - y, 0, y - b - h),
-        ) <= level.r,
-    )
+    Math.min(x - 28, y - 28, 692 - x, 392 - y) <= radius ||
+    (level.floor
+      ? outsideFloor(level.floor, x, y, radius)
+      : level.walls.some(
+          ([a, b, w, h]) =>
+            Math.hypot(
+              Math.max(a - x, 0, x - a - w),
+              Math.max(b - y, 0, y - b - h),
+            ) <= radius,
+        ))
   );
 }
 
@@ -113,7 +118,7 @@ export class Run {
   collect(i: number) {
     if (i < 0 || this.taken.has(i)) return;
     this.taken.add(i);
-    if (this.phase !== "practice") this.score += 10;
+    if (this.phase !== "practice") this.score += POINTS_PER_OBJECT;
     this.onSound("coin");
     this.onChange();
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FINISH_RADIUS, Run, SPEED, invert } from "./core";
 import { levels, tutorial } from "./levels";
+import { awardedStars, POINTS_PER_OBJECT } from "./rating";
 
 describe("input and attempts", () => {
   it("inverts each axis independently", () => {
@@ -89,6 +90,7 @@ describe("campaign routes", () => {
         }
         expect(game.state, `${game.x}, ${game.y}: ${game.reason}`).toBe("won");
         expect(game.elapsed).toBeLessThan(level.time);
+        expect(game.score).toBe(level.coins.length * POINTS_PER_OBJECT);
       });
     }
   }

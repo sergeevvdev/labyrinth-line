@@ -3,8 +3,16 @@ import { createRoot } from "react-dom/client";
 import { enableAudio, playSound } from "./audio";
 import { levels } from "./levels";
 import type { Selection } from "./Game";
-import { useSave, setSettings, unlocked } from "./storage";
+import {
+  useSave,
+  setSettings,
+  defaultSettings,
+  resetSettings,
+  unlocked,
+} from "./storage";
 import { ru, en } from "./i18n";
+import { awardedStars } from "./rating";
+import { Stars } from "./Stars";
 import css from "./ui.module.scss";
 
 const Game = lazy(() =>
@@ -105,22 +113,26 @@ function App() {
                 key={level.id}
                 className={css.card}
                 disabled={level.id > available}
+                aria-describedby={`rating-${level.id}`}
                 aria-label={`${t.level} ${level.id}${level.id > available ? ` · ${t.locked}` : ""}`}
                 onClick={() =>
                   play({ id: level.id, phase: "campaign", test: dev })
                 }
               >
                 <strong>{String(level.id).padStart(2, "0")}</strong>
-                <span>
-                  {level.id > available
-                    ? "·"
-                    : best[level.id]
-                      ? `✦ ${best[level.id].score}`
-                      : "→"}
-                </span>
+                <Stars
+                  label={t.stars}
+                  id={`rating-${level.id}`}
+                  count={
+                    best[level.id]
+                      ? awardedStars(best[level.id].score, level.coins.length)
+                      : 0
+                  }
+                />
               </button>
             ))}
           </div>
+          <p className={css.starRules}>{t.starRules}</p>
           <footer className={css.actions}>
             {(learned || dev) && <button onClick={practice}>{t.replay}</button>}
             {import.meta.env.VITE_ENABLE_DEV_TOOLS === "1" && dev && (
@@ -160,9 +172,13 @@ function App() {
             </label>
             {(["sensitivity", "effects", "music"] as const).map((key) => (
               <label key={key}>
-                {t[key]}
+                <span>
+                  {t[key]}
+                  {key === "sensitivity" && ` · ${settings.sensitivity}×`}
+                </span>
                 <input
                   type="range"
+                  aria-label={t[key]}
                   min={key === "sensitivity" ? 0.25 : 0}
                   max={key === "sensitivity" ? 3 : 1}
                   step=".05"
@@ -173,6 +189,17 @@ function App() {
                 />
               </label>
             ))}
+            <div className={css.actions}>
+              <button
+                onClick={() =>
+                  setSettings({ sensitivity: defaultSettings.sensitivity })
+                }
+                disabled={settings.sensitivity === defaultSettings.sensitivity}
+              >
+                {t.resetSensitivity}
+              </button>
+              <button onClick={resetSettings}>{t.resetSettings}</button>
+            </div>
             <button
               autoFocus
               className={css.primary}
