@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FINISH_RADIUS, Run, SPEED, invert } from "./core";
-import { levels, tutorial } from "./levels";
+import { levels, tutorial, type Level, type Point } from "./levels";
+import { coinDetours } from "./coin-detours";
 import { awardedStars, POINTS_PER_OBJECT } from "./rating";
 
 describe("input and attempts", () => {
@@ -57,8 +58,29 @@ describe("input and attempts", () => {
   });
 });
 
+function follow(level: Level, route: Point[], controller: string) {
+  const game = new Run(level, "campaign");
+  for (const [x, y] of route) {
+    const dx = x - game.x;
+    const dy = y - game.y;
+    const duration = Math.hypot(dx, dy) / SPEED;
+    const steps =
+      controller === "mouse" ? 1 : Math.max(1, Math.ceil(duration * 120));
+    const [a, b] = invert(dx / steps, dy / steps, level.mode);
+    for (let i = 0; i < steps && game.active; i++) {
+      game.move(a, b);
+      game.tick(duration / steps);
+    }
+    if (!game.active) break;
+  }
+  expect(game.state, `${game.x}, ${game.y}: ${game.reason}`).toBe("won");
+  expect(game.elapsed).toBeLessThan(level.time);
+  return game;
+}
+
 describe("campaign routes", () => {
   for (const level of levels) {
+    const detours = coinDetours[level.id] ?? [];
     for (const controller of ["mouse", "joystick"]) {
       it(`clears level ${level.id} with ${controller}`, () => {
         expect(
@@ -70,28 +92,33 @@ describe("campaign routes", () => {
               y <= 392 - FINISH_RADIUS,
           ),
         ).toBe(true);
-        const game = new Run(level, "campaign");
-        for (const [x, y] of level.path.slice(1)) {
-          const dx = x - game.x,
-            dy = y - game.y;
-          const n =
-            controller === "mouse"
-              ? 1
-              : Math.ceil((Math.hypot(dx, dy) / SPEED) * 120);
-          const [a, b] = invert(dx / n, dy / n, level.mode);
-          for (let i = 0; i < n; i++) {
-            game.move(a, b);
-            game.tick(
-              controller === "mouse" ? Math.hypot(dx, dy) / SPEED : 1 / 120,
-            );
-            if (!game.active) break;
-          }
-          if (!game.active) break;
-        }
-        expect(game.state, `${game.x}, ${game.y}: ${game.reason}`).toBe("won");
-        expect(game.elapsed).toBeLessThan(level.time);
-        expect(game.score).toBe(level.coins.length * POINTS_PER_OBJECT);
+        const game = follow(level, level.path.slice(1), controller);
+        expect(game.score).toBe(
+          (level.coins.length - detours.length) * POINTS_PER_OBJECT,
+        );
+        expect(awardedStars(game.score, level.coins.length)).toBe(
+          detours.length ? 2 : 3,
+        );
       });
+
+      if (detours.length) {
+        it(`collects every coin on level ${level.id} with ${controller}`, () => {
+          const route = level.path
+            .slice(1)
+            .flatMap((point, index) => [
+              ...detours
+                .filter(({ segment }) => segment === index + 1)
+                .flatMap(({ path }) => [
+                  ...path,
+                  ...path.slice(0, -1).reverse(),
+                ]),
+              point,
+            ]);
+          const game = follow(level, route, controller);
+          expect(game.score).toBe(level.coins.length * POINTS_PER_OBJECT);
+          expect(awardedStars(game.score, level.coins.length)).toBe(3);
+        });
+      }
     }
   }
 });

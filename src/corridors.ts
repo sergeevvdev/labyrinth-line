@@ -4,7 +4,7 @@ import polygonClipping, {
 } from "polygon-clipping";
 import type { Point } from "./levels";
 
-export function buildFloor(path: Point[], width: number): MultiPolygon {
+function corridorRings(path: Point[], width: number): Ring[] {
   const turns: Ring[] = path.map(([x, y]) => [
     [x - width, y - width],
     [x + width, y - width],
@@ -24,7 +24,18 @@ export function buildFloor(path: Point[], width: number): MultiPolygon {
       [a - u, b - v],
     ];
   });
-  const [first, ...rest] = [...turns, ...passages];
+  return [...turns, ...passages];
+}
+
+export function buildFloor(
+  path: Point[],
+  width: number,
+  branches: { path: Point[]; width: number }[] = [],
+): MultiPolygon {
+  const [first, ...rest] = [
+    ...corridorRings(path, width),
+    ...branches.flatMap((branch) => corridorRings(branch.path, branch.width)),
+  ];
   return polygonClipping.union([first], ...rest.map((ring) => [ring]));
 }
 

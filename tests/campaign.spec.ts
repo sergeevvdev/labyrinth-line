@@ -215,3 +215,76 @@ for (const [width, height] of [
     await page.close();
   });
 }
+
+test("the mine-side coin is optional for finishing and earns the third star", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "labyrinth-line.v1",
+      JSON.stringify({
+        version: 1,
+        learned: true,
+        best: Object.fromEntries(
+          [1, 2, 3, 4, 5].map((level) => [level, { score: 0, seconds: 5 }]),
+        ),
+        settings: { lang: "ru", sensitivity: 1, effects: 0.5, music: 0.2 },
+      }),
+    );
+  });
+  await page.goto("/");
+  const level = page.getByRole("button", { name: "Уровень 6", exact: true });
+  await level.click();
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const rect = (await canvas.boundingBox())!;
+
+  async function drive(waypoints: number[][]) {
+    const startX = rect.x + 95;
+    const startY = rect.y + rect.height - 70;
+    const scale = rect.width / 720;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await expect
+      .poll(() => page.evaluate(() => !!document.pointerLockElement))
+      .toBe(true);
+    for (const [x, y] of waypoints) {
+      // Level 6 inverts the vertical axis.
+      await page.mouse.move(
+        Math.round(startX + (x - 80) * scale),
+        Math.round(startY - (y - 70) * scale),
+        { steps: 8 },
+      );
+    }
+    await page.mouse.up();
+    await expect(page.getByText("Финиш!")).toBeVisible();
+  }
+
+  const exit = [
+    [304, 350],
+    [304, 126],
+    [584, 126],
+    [584, 350],
+  ];
+  await drive([[80, 350], ...exit]);
+  await expect(page.getByRole("img", { name: "Звёзды 2/3" })).toBeVisible();
+  await expect(page.getByText("Очки 20/30")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ещё раз", exact: true }).click();
+  await drive([
+    [80, 350],
+    [257, 350],
+    [257, 371],
+    [224, 371],
+    [257, 371],
+    [257, 350],
+    ...exit,
+  ]);
+  await expect(page.getByRole("img", { name: "Звёзды 3/3" })).toBeVisible();
+  await expect(page.getByText("Очки 30/30")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "← Карта уровней", exact: true })
+    .click();
+  await expect(level).toHaveAccessibleDescription("Звёзды 3/3");
+});

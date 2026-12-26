@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { MultiPolygon } from "polygon-clipping";
 import { buildFloor } from "./corridors";
+import { coinDetours } from "./coin-detours";
 
 export type Point = [number, number];
 export type Rect = [number, number, number, number];
@@ -112,6 +113,15 @@ function make(data: z.input<typeof schema>): Level {
       delta: [dx * travel, dy * travel],
     };
   });
+  const coins = path.slice(1, -1).filter((_, i) => i % 2 === 0 || i === 1);
+  const branches = [];
+  for (const detour of coinDetours[id] ?? []) {
+    if (!coins[detour.coin - 1])
+      throw new Error(`Invalid coin detour in level ${id}`);
+    coins[detour.coin - 1] = detour.path.at(-1)!;
+    if (detour.width !== undefined)
+      branches.push({ path: detour.path, width: detour.width });
+  }
   return {
     id,
     mode,
@@ -119,10 +129,10 @@ function make(data: z.input<typeof schema>): Level {
     lives,
     path,
     walls: [],
-    floor: buildFloor(path, w),
+    floor: buildFloor(path, w, branches),
     traps,
     r: playerRadius,
-    coins: path.slice(1, -1).filter((_, i) => i % 2 === 0 || i === 1),
+    coins,
   };
 }
 export const levels = layouts.map(make);
